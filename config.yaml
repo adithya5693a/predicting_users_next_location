@@ -1,0 +1,6 @@
+markov_order: 1
+history_len: 10
+train_frac: 0.8
+seed: 42
+top_k: 5
+api_url: http://localhost:8000
