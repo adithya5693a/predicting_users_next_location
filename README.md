@@ -6,7 +6,7 @@ and Supabase (Postgres) stores logs and predictions.
 
 ## What it does
 
-- Loads and cleans Foursquare check-ins (New York and Tokyo).
+- Loads and cleans Foursquare check-ins (New York).
 - Splits each user's history by time (earliest 80% for training, latest 20% for testing).
 - Predicts the top-k next venues with one of two models:
   - `baseline`: the user's most visited venues, falling back to the most popular venues overall.
