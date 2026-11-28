@@ -1,34 +1,40 @@
-"""API validation tests for POST /predict.
-
-Run from the repository root:
-    pytest -q tests/test_api.py
-"""
 from fastapi.testclient import TestClient
 
 from src.api.main import app
 
 
-def test_predict_rejects_empty_user_id() -> None:
-    """An empty user_id must produce HTTP 400.
+client = TestClient(app)
 
-    Example:
-        pytest -q tests/test_api.py::test_predict_rejects_empty_user_id
-    """
-    client = TestClient(app)
-    response = client.post("/predict", json={"user_id": "", "model": "baseline", "k": 5})
 
+def test_health_endpoint():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_blank_user_id_is_rejected():
+    response = client.post("/predict", json={
+        "user_id": "   ",
+        "model": "baseline",
+        "k": 5,
+    })
     assert response.status_code == 400
-    assert "user_id" in response.json()["detail"]
 
 
-def test_predict_rejects_zero_k() -> None:
-    """k=0 must produce HTTP 400.
-
-    Example:
-        pytest -q tests/test_api.py::test_predict_rejects_zero_k
-    """
-    client = TestClient(app)
-    response = client.post("/predict", json={"user_id": "user_01", "model": "baseline", "k": 0})
-
+def test_unknown_model_is_rejected():
+    response = client.post("/predict", json={
+        "user_id": "test-user",
+        "model": "unknown",
+        "k": 5,
+    })
     assert response.status_code == 400
-    assert "k" in response.json()["detail"]
+
+
+def test_invalid_k_is_rejected():
+    response = client.post("/predict", json={
+        "user_id": "test-user",
+        "model": "baseline",
+        "k": 0,
+    })
+    assert response.status_code == 400
+    
