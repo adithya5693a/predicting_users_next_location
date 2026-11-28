@@ -1,3 +1,4 @@
+
 import pandas as pd
 
 from src.models import get_model
@@ -17,7 +18,7 @@ def training_data():
 def test_baseline_returns_unique_predictions_up_to_k():
     model = get_model("baseline")
     model.fit(training_data())
-    predictions = model.predict("u1", ["A", "B"], k=5)
+    predictions = model.predict_topk(["A", "B"], k=5)
 
     assert isinstance(predictions, (list, tuple))
     assert len(predictions) <= 5
@@ -32,7 +33,8 @@ def test_markov_uses_baseline_fallback_for_unseen_history():
     markov.fit(df)
 
     history = ["never_seen_venue"]
-    assert list(markov.predict("u1", history, k=5)) == list(
-        baseline.predict("u1", history, k=5)
+
+    assert list(markov.predict_topk(history, k=5)) == list(
+        baseline.predict_topk(history, k=5)
     )
     
