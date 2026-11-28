@@ -1,115 +1,165 @@
-# Project Report: Predicting User's Next Location
+Project Report: Predicting User's Next Location
 
-## 1. Introduction
-The project predicts a user's likely next venue from historical check-in records. It includes a popularity-based baseline model and a Markov model that uses transitions between previously visited venues. A FastAPI service exposes predictions, while a Streamlit interface allows users to request and view ranked recommendations.
+1. Introduction
 
-## 2. System Overview
+The project predicts a user's likely next venue from historical check-in records. It includes a popularity-based Baseline model and a Markov model that uses transitions between previously visited venues. A FastAPI service exposes predictions, while a Streamlit interface allows users to request and view ranked recommendations.
+
+2. System Overview
+
 The system consists of:
-- **Data loader:** reads and validates check-in CSV data, cleans fields, parses timestamps as UTC, and sorts records.
-- **Data split:** creates chronological per-user training and testing partitions to prevent future-data leakage.
-- **Recommendation models:** baseline popularity/history ranking and Markov transition-based prediction.
-- **Evaluation:** computes top-1 and top-5 recommendation accuracy.
-- **API:** FastAPI endpoints for health checks and predictions.
-- **UI:** Streamlit interface for user ID, model selection, recommendation count, and ranked results.
-- **Database helpers:** optional Supabase logging and prediction persistence.
 
-## 3. Data Contract
+- Data loader: Reads and validates check-in CSV data, cleans fields, parses timestamps as UTC, and sorts records.
+- Data split: Creates chronological per-user training and testing partitions to prevent future-data leakage.
+- Recommendation models: Baseline popularity/history ranking and Markov transition-based prediction.
+- Evaluation: Computes top-1 and top-5 recommendation accuracy.
+- API: FastAPI endpoints for health checks and predictions.
+- UI: Streamlit interface for user ID, model selection, recommendation count, and ranked results.
+- Database helpers: Optional Supabase logging and prediction persistence.
+
+3. Dataset Description
+
+The project uses the cleaned Foursquare NYC check-in dataset.
+
+Dataset property| Value
+Total cleaned rows| 227,428
+Number of users| 1,083
+Number of venues| 38,333
+Start date| 3 April 2012 (UTC)
+End date| 16 February 2013 (UTC)
+Training rows| 181,492
+Testing rows| 45,936
+
+A time-based split is performed separately for each user. This ensures that earlier check-ins are used for training and later check-ins are used for testing, preventing future-data leakage.
+
+3.1 Data Contract
+
 The check-in dataset uses these required columns:
 
-| Column | Type | Description |
-|---|---|---|
-| `user_id` | string | User identifier |
-| `venue_id` | string | Visited venue identifier |
-| `category` | string | Venue category |
-| `lat` | float | Latitude |
-| `lon` | float | Longitude |
-| `ts` | UTC datetime | Check-in timestamp |
+Column| Type| Description
+user_id| string| User identifier
+venue_id| string| Visited venue identifier
+category| string| Venue category
+lat| float| Latitude
+lon| float| Longitude
+ts| UTC datetime| Check-in timestamp
 
-The loader validates the required columns, trims identifier/category strings, converts coordinates to numeric values, parses timestamps as UTC, removes missing or invalid-coordinate rows, and sorts by user and time.
+The loader validates the required columns, trims identifier and category strings, converts coordinates to numeric values, parses timestamps as UTC, removes missing or invalid-coordinate rows, and sorts records by user and time.
 
-## 4. Model Design
-### 4.1 Baseline
-The baseline ranks venues using a user's observed history and uses global venue popularity as a fallback.
+4. Model Design
 
-### 4.2 Markov
-The Markov model learns venue transition counts using the configured preceding-venue state. When the state is unseen or insufficient, it falls back to the baseline model and fills the requested recommendation list as needed.
+4.1 Baseline Model
 
-## 5. Model Evaluation Results
-The evaluation results supplied by Member 3 are:
+The Baseline model ranks venues using a user's observed history and uses global venue popularity as a fallback. It provides a simple recommendation approach based on frequently visited venues.
 
-| Model | Top-1 accuracy | Top-5 accuracy |
-|---|---:|---:|
-| Baseline | 0.1272857889 (12.73%) | 0.3013758272 (30.14%) |
-| Markov | 0.1127438175 (11.27%) | 0.2666971439 (26.67%) |
+4.2 Markov Model
 
-**Observation:** On this evaluation run, the baseline model performs better than the Markov model at both top-1 and top-5. The baseline exceeds Markov by approximately 1.45 percentage points at top-1 and 3.47 percentage points at top-5. These values describe the supplied evaluation run and should not be generalized beyond its dataset and split.
+The Markov model learns venue transition counts using the configured preceding-venue state. It uses previous venue visits to estimate the next likely venue.
 
-## 6. API and User Interface
-- `GET /health` provides an API health check.
-- `POST /predict` accepts `user_id`, `model` (`baseline` or `markov`), and `k`.
+When the state is unseen or insufficient, it falls back to the Baseline model and fills the requested recommendation list as needed.
+
+4.3 Prediction Method
+
+The model prediction interface is:
+
+"predict_topk(history, k)"
+
+It accepts a user's venue history and the requested number of recommendations. It returns a ranked list of predicted venue IDs. The method does not accept a user_id argument.
+
+5. Model Evaluation Results
+
+The following evaluation results are supplied by Member 3 from "models/metrics.json" on the main branch.
+
+Model| Top-1 Accuracy| Top-5 Accuracy
+Baseline| 12.73%| 30.14%
+Markov| 11.27%| 26.67%
+
+5.1 Result Analysis
+
+The Baseline model performs better than the Markov model on both top-1 and top-5 accuracy. One possible explanation is that users frequently revisit their favourite places, making popularity and historical frequency useful signals. In comparison, Markov transitions are sparse across 38,333 venues, so many venue-to-venue transitions have limited observations. This can reduce the reliability of transition-based recommendations.
+
+The Baseline model exceeds the Markov model by approximately 1.45 percentage points in top-1 accuracy and 3.47 percentage points in top-5 accuracy.
+
+These results describe the supplied evaluation run and should not be generalized beyond the dataset and split used.
+
+6. API and User Interface
+
+- "GET /health" provides an API health check.
+- "POST /predict" accepts "user_id", "model" (baseline or markov), and "k".
 - The API validates the request and returns the user ID, selected model, ranked predictions, and latency.
-- The Streamlit UI collects the inputs, calls the API, and displays the ranked venue IDs and latency.
+- The Streamlit UI collects the inputs, calls the API, and displays ranked venue IDs and latency.
+- The configured API URL is "http://localhost:8000".
+- The UI uses the API rather than independently fitting models.
 
-The configured API URL is `http://localhost:8000`. The UI uses the API rather than independently fitting models.
+The API latency measured on the full dataset was approximately 1–6 milliseconds per request.
 
-## 7. Configuration
-| Key | Value | Purpose |
-|---|---|---|
-| `markov_order` | `1` | Number of preceding venues used for Markov state |
-| `history_len` | `10` | Recent history length |
-| `train_frac` | `0.8` | Chronological training fraction |
-| `seed` | `42` | Random seed |
-| `top_k` | `5` | Default recommendation count |
-| `api_url` | `http://localhost:8000` | API base URL |
-| `data_path` | `data/sample/checkins_sample.csv` | Check-in CSV path |
+7. Configuration
 
-## 8. Database Design
+Key| Value| Purpose
+markov_order| 1| Number of preceding venues used for Markov state
+history_len| 10| Recent history length
+train_frac| 0.8| Chronological training fraction
+seed| 42| Random seed
+top_k| 5| Default recommendation count
+api_url| http://localhost:8000| API base URL
+data_path| Path to cleaned Foursquare NYC CSV outside the repository| Check-in file loaded by the API
+
+The "data_path" configuration key specifies the check-in CSV file used by the API. The full cleaned dataset is kept outside the GitHub repository and must not be committed.
+
+8. Database Design
+
 The supplied Supabase schema contains:
-- `users`: user identifiers.
-- `venues`: venue metadata.
-- `check_ins`: stored check-in events.
-- `predictions`: prediction output, including the `topk` JSON value.
-- `access_logs`: application event type and payload.
 
-The database helper reads `SUPABASE_URL` and `SUPABASE_KEY` from environment variables or a local `.env` file. Credentials must never be hard-coded or committed. Database logging is best-effort.
+- users: User identifiers.
+- venues: Venue metadata.
+- check_ins: Stored check-in events.
+- predictions: Prediction output, including the topk JSON value.
+- access_logs: Application event type and payload.
 
-## 9. Testing
+The database helper reads "SUPABASE_URL" and "SUPABASE_KEY" from environment variables or a local ".env" file. Credentials must never be hard-coded or committed. Database logging is best-effort.
+
+9. Testing
+
 Run the tests from the repository root:
 
-```bash
 pytest
-```
 
-The test suite covers data splitting and history retrieval, baseline and Markov prediction behavior, and API health/request validation. The team previously reported that the integrated main branch passed 9 tests. Run `pytest` again on the final synchronized branch to verify the current state.
+The test suite covers:
 
-## 10. Run Instructions
+- Chronological data splitting and history retrieval.
+- Baseline prediction behavior.
+- Markov prediction behavior and Baseline fallback for unseen history.
+- API health and request validation.
+
+The final integrated test suite is expected to contain 13 tests. The team lead will run "pytest" on the merged branch to verify that all 13 tests pass.
+
+10. Run Instructions
+
 Start the API:
 
-```bash
 uvicorn src.api.main:app --port 8000
-```
 
 Start the Streamlit UI:
 
-```bash
 streamlit run ui/app.py
-```
 
 Run tests:
 
-```bash
 pytest
-```
 
-## 11. Key Notes
+11. Key Notes
+
 - Models are fitted using training data; evaluation follows chronological test events.
-- The baseline is the fallback for unseen/short Markov states.
-- The API caches prepared data and fitted models after initialization.
-- `data_path` must point to a CSV with the six required check-in columns.
-- Do not commit `.env`, Supabase credentials, or restricted full-dataset files.
+- The Baseline model is the fallback for unseen or insufficient Markov states.
+- The model prediction method is "predict_topk(history, k)".
+- The API loads and prepares data and fits the selected models during startup.
+- Each prediction request retrieves user history, generates top-k predictions, logs the event, and saves the prediction.
+- "data_path" must point to a CSV with the six required check-in columns.
+- The full cleaned Foursquare NYC dataset is kept outside the repository.
+- Do not commit ".env", Supabase credentials, or restricted full-dataset files.
 - The reported accuracy values are from the evaluation results supplied by Member 3.
 
-## 12. References
+12. References
+
 - Project repository: https://github.com/adithya5693a/predicting_users_next_location
 - Dataset source: Foursquare NYC and Tokyo check-in dataset, Kaggle (as provided by the project team).
 - FastAPI: https://fastapi.tiangolo.com/
