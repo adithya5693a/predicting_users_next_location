@@ -1,4 +1,4 @@
-"""Evaluation of next-venue models (Member 3).
+﻿"""Evaluation of next-venue models (Member 3).
 
 Walks through each user's test check-ins in time order and predicts every
 one from the history before it. Top-k accuracy = share of check-ins whose
@@ -20,17 +20,25 @@ from .base import REQUIRED_COLUMNS, _load_config
 METRICS_PATH = Path(__file__).resolve().parents[2] / "models" / "metrics.json"
 
 
-def evaluate(model, test_df: pd.DataFrame, ks=(1, 5)) -> dict:
-    """Compute top-k accuracy and save it to models/metrics.json.
+def _model_key(model) -> str | None:
+    for attr in ("name", "model_name"):
+        val = getattr(model, attr, None)
+        if isinstance(val, str) and val.strip():
+            return val.strip().lower()
+    cls_name = type(model).__name__.lower()
+    if cls_name.startswith("baseline"):
+        return "baseline"
+    if cls_name.startswith("markov"):
+        return "markov"
+    return None
 
-    Returns {"top1": x, "top5": y} for the default ks (keys are f"top{k}").
+
+def evaluate(model, test_df: pd.DataFrame, ks=(1, 5)) -> dict:
+    """Compute top-k accuracy and return {"top1": x, "top5": y}.
+
     The model must already be fitted. Each user's history starts with their
     last train venues (kept inside the model) and grows with each test
     check-in.
-
-    Example:
-        >>> evaluate(model, test_df)
-        {'top1': 0.12, 'top5': 0.31}
     """
     missing = [c for c in REQUIRED_COLUMNS if c not in test_df.columns]
     if missing:
@@ -58,12 +66,22 @@ def evaluate(model, test_df: pd.DataFrame, ks=(1, 5)) -> dict:
 
     result = {f"top{k}": (hits[k] / total if total else 0.0) for k in ks}
 
-    try:
-        METRICS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with open(METRICS_PATH, "w", encoding="utf-8") as f:
-            json.dump(result, f, indent=2)
-    except OSError as e:
-        warnings.warn(f"Could not save metrics to {METRICS_PATH}: {e}")
+    key = _model_key(model)
+    if key is not None:
+        try:
+            existing: dict = {}
+            if METRICS_PATH.exists():
+                loaded = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    existing = {
+                        k: v for k, v in loaded.items() if isinstance(v, dict)
+                    }
+            existing[key] = result
+            METRICS_PATH.parent.mkdir(parents=True, exist_ok=True)
+            METRICS_PATH.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+        except (OSError, json.JSONDecodeError) as e:
+            warnings.warn(f"Could not save metrics to {METRICS_PATH}: {e}")
+
     return result
 
 
