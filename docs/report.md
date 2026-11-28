@@ -13,7 +13,7 @@ The system consists of:
 - Recommendation models: Baseline popularity/history ranking and Markov transition-based prediction.
 - Evaluation: Computes top-1 and top-5 recommendation accuracy.
 - API: FastAPI endpoints for health checks and predictions.
-- UI: Streamlit interface with four tabs: Predict, Accuracy, Compare Models, and How It Works.
+- UI: Streamlit prediction page for submitting requests and viewing ranked recommendations.
 - Database helpers: Optional Supabase logging and prediction persistence.
 
 3. Dataset Description
@@ -92,12 +92,7 @@ These results describe the supplied evaluation run and should not be generalized
 - The API validates the request and returns HTTP 400 for invalid request bodies.
 - The API returns the user ID, selected model, ranked predictions, and latency.
 - If a user has no check-in history, the application uses a popular-venue fallback.
-- The Streamlit UI collects the inputs, calls the API, and displays ranked venue IDs and latency.
-- The UI contains four tabs:
-  1. Predict
-  2. Accuracy
-  3. Compare Models
-  4. How It Works
+- The Streamlit Predict page collects the inputs, calls the API, and displays ranked venue IDs and latency.
 - The configured API URL is "http://localhost:8000".
 - The UI uses the API rather than independently fitting models.
 
@@ -141,15 +136,26 @@ The test suite covers:
 - Markov prediction behavior and Baseline fallback for unseen history.
 - API health and request validation.
 
-Integrated pytest result: Awaiting the actual pytest output from the team leader. The final test count and pass/fail results will be updated using that output. No test results are claimed until they are verified.
+Integrated pytest result: Python 3.15.2, pytest 9.2.0, 13 passed, 1 warning in 0.31s. This result was supplied by the team lead.
 
 10. Installed Library Versions
 
-The installed library versions must be recorded from the actual project environment using:
+The following versions were verified in the project environment running Python 3.15.2:
 
-"pip freeze | grep -iE "pandas|numpy|scikit-learn|fastapi|uvicorn|streamlit|supabase|requests|pyyaml|pytest""
+Package| Installed version| Usage note
+pandas| 3.1.1| Data loading and tabular data processing.
+numpy| 2.5.5| Numerical operations.
+scikit-learn| 1.9.1| Installed and listed as a dependency; not used by the Baseline or Markov recommendation models.
+FastAPI| 0.165.0| HTTP API framework.
+Uvicorn| 0.54.0| ASGI server used to run the API.
+Streamlit| 1.67.0| Prediction user interface.
+Supabase (supabase-py)| 2.34.1| Optional database logging and prediction persistence.
+Requests| 2.34.2| HTTP requests.
+PyYAML| 6.0.4| YAML configuration loading.
+pytest| 9.2.0| Automated test framework.
+httpx| 0.28.1| Required for API tests because FastAPI's TestClient uses it.
 
-Package versions: Awaiting the actual project environment output. Versions will be added after verification.
+The dependency list is maintained in "requirements.txt". This file lists dependency names without pinned versions; the verified installed versions are recorded above.
 
 11. Run Instructions
 
@@ -186,4 +192,11 @@ Run tests:
 - FastAPI: https://fastapi.tiangolo.com/
 - Streamlit: https://docs.streamlit.io/
 - Pandas: https://pandas.pydata.org/docs/
+- NumPy: https://numpy.org/doc/
+- scikit-learn: https://scikit-learn.org/stable/
+- Uvicorn: https://www.uvicorn.org/
+- Supabase Python client: https://supabase.com/docs/reference/python/introduction
+- Requests: https://requests.readthedocs.io/
+- PyYAML: https://pyyaml.org/wiki/PyYAMLDocumentation
 - Pytest: https://docs.pytest.org/
+- HTTPX: https://www.python-httpx.org/
