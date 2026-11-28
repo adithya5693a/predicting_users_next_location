@@ -137,15 +137,70 @@ def call_predict_api(user_id: str, model: str, k: int, use_fake: bool | None = N
     return data
 
 
-def predictions_table(predictions: list) -> pd.DataFrame:
-    """Turn a list of venue_ids into a table with rank 1, 2, 3 ... and venue_id.
+@st.cache_data
+def load_venue_lookup() -> pd.DataFrame:
+    """Load venue details from the check-in CSV configured in config.yaml."""
+    config_path = _ROOT / "config.yaml"
 
-    >>> predictions_table(["a", "b"]).to_dict("records")
-    [{'rank': 1, 'venue_id': 'a'}, {'rank': 2, 'venue_id': 'b'}]
+    try:
+        with open(config_path, "r", encoding="utf-8") as file:
+            config = yaml.safe_load(file) or {}
+
+        data_path = Path(config["data_path"])
+        if not data_path.is_absolute():
+            data_path = _ROOT / data_path
+
+        checkins = pd.read_csv(data_path)
+
+        lookup = checkins[["venue_id", "category", "lat", "lon"]].copy()
+        lookup["venue_id"] = lookup["venue_id"].astype(str)
+
+        return lookup.drop_duplicates(subset="venue_id").reset_index(drop=True)
+
+    except (OSError, KeyError, ValueError, TypeError):
+        return pd.DataFrame(columns=["venue_id", "category", "lat", "lon"])
+
+
+def predictions_table(
+    predictions: list,
+    venue_lookup: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Create a ranked prediction table with venue details.
+
+    >>> list(predictions_table(["a", "b"]).columns)
+    ['rank', 'category', 'lat', 'lon', 'venue_id']
+    >>> predictions_table(["a"]).loc[0, "venue_id"]
+    'a'
+    >>> predictions_table(["a"]).loc[0, "category"] == ""
+    True
     """
-    return pd.DataFrame(
-        {"rank": range(1, len(predictions) + 1), "venue_id": list(predictions)}
-    )
+    table = pd.DataFrame({
+        "rank": range(1, len(predictions) + 1),
+        "venue_id": [str(venue_id) for venue_id in predictions]
+    })
+
+    if venue_lookup is not None and not venue_lookup.empty:
+        table = table.merge(venue_lookup, on="venue_id", how="left")
+
+    for column in ["category", "lat", "lon"]:
+        if column not in table.columns:
+            table[column] = ""
+
+    return table[["rank", "category", "lat", "lon", "venue_id"]].fillna("")
+
+
+def show_prediction_map(table: pd.DataFrame) -> None:
+    """Display predicted venues with valid coordinates on a map."""
+    map_data = table[["lat", "lon"]].copy()
+
+    map_data["lat"] = pd.to_numeric(map_data["lat"], errors="coerce")
+    map_data["lon"] = pd.to_numeric(map_data["lon"], errors="coerce")
+    map_data = map_data.dropna()
+
+    if not map_data.empty:
+        st.map(map_data)
+    else:
+        st.caption("No map locations available for these predictions.")
     
 
 def load_metrics() -> pd.DataFrame | None:
@@ -193,6 +248,7 @@ def main() -> None:
         "Compare Models",
         "How It Works"
     ])
+    venue_lookup = load_venue_lookup()
 
     # Log UI opening once per browser session.
     if "ui_opened_logged" not in st.session_state:
@@ -231,10 +287,12 @@ def main() -> None:
                         f"user {result.get('user_id', user_id)} "
                         f"({result.get('model', model)} model)"
                     )
-                    st.dataframe(
-                        predictions_table(result["predictions"]),
-                        hide_index=True
-                    )
+                    prediction_df = predictions_table(result["predictions"], venue_lookup)
+
+                    st.dataframe(prediction_df, hide_index=True)
+
+                    show_prediction_map(prediction_df)
+                    
 
                     if "latency_ms" in result:
                         st.caption(f"Response time: {result['latency_ms']} ms")
@@ -295,18 +353,23 @@ def main() -> None:
 
                     with col1:
                         st.write("**Baseline Predictions**")
-                        st.dataframe(
-                            predictions_table(baseline_result["predictions"]),
-                            hide_index=True
+                        baseline_table = predictions_table(
+                            baseline_result["predictions"], venue_lookup
                         )
+
+                        st.dataframe(baseline_table, hide_index=True)
+
+                        show_prediction_map(baseline_table)
 
                     with col2:
                         st.write("**Markov Predictions**")
-                        st.dataframe(
-                            predictions_table(markov_result["predictions"]),
-                            hide_index=True
+                        markov_table = predictions_table(
+                            markov_result["predictions"], venue_lookup
                         )
 
+                        st.dataframe(markov_table, hide_index=True)
+
+                        show_prediction_map(markov_table)
                 except RuntimeError as exc:
                     st.error(str(exc))
 
