@@ -13,12 +13,12 @@ The system consists of:
 - Recommendation models: Baseline popularity/history ranking and Markov transition-based prediction.
 - Evaluation: Computes top-1 and top-5 recommendation accuracy.
 - API: FastAPI endpoints for health checks and predictions.
-- UI: Streamlit interface for user ID, model selection, recommendation count, and ranked results.
+- UI: Streamlit interface with four tabs: Predict, Accuracy, Compare Models, and How It Works.
 - Database helpers: Optional Supabase logging and prediction persistence.
 
 3. Dataset Description
 
-The project uses the cleaned Foursquare NYC check-in dataset.
+The project uses only the cleaned Foursquare NYC check-in dataset. The Tokyo dataset is not used in this project.
 
 Dataset property| Value
 Total cleaned rows| 227,428
@@ -29,7 +29,7 @@ End date| 16 February 2013 (UTC)
 Training rows| 181,492
 Testing rows| 45,936
 
-A time-based split is performed separately for each user. This ensures that earlier check-ins are used for training and later check-ins are used for testing, preventing future-data leakage.
+A time-based split is performed separately for each user. Earlier check-ins are used for training and later check-ins are used for testing, preventing future-data leakage.
 
 3.1 Data Contract
 
@@ -65,6 +65,8 @@ The model prediction interface is:
 
 It accepts a user's venue history and the requested number of recommendations. It returns a ranked list of predicted venue IDs. The method does not accept a user_id argument.
 
+When a user has no available check-in history, the application uses a popular-venue fallback to generate recommendations.
+
 5. Model Evaluation Results
 
 The following evaluation results are supplied by Member 3 from "models/metrics.json" on the main branch.
@@ -75,7 +77,9 @@ Markov| 11.27%| 26.67%
 
 5.1 Result Analysis
 
-The Baseline model performs better than the Markov model on both top-1 and top-5 accuracy. One possible explanation is that users frequently revisit their favourite places, making popularity and historical frequency useful signals. In comparison, Markov transitions are sparse across 38,333 venues, so many venue-to-venue transitions have limited observations. This can reduce the reliability of transition-based recommendations.
+The Baseline model performs better than the Markov model on both top-1 and top-5 accuracy.
+
+One possible explanation is that users frequently revisit their favourite places, making popularity and historical frequency useful signals. In comparison, Markov transitions are sparse across 38,333 venues, so many venue-to-venue transitions have limited observations. This can reduce the reliability of transition-based recommendations.
 
 The Baseline model exceeds the Markov model by approximately 1.45 percentage points in top-1 accuracy and 3.47 percentage points in top-5 accuracy.
 
@@ -85,8 +89,15 @@ These results describe the supplied evaluation run and should not be generalized
 
 - "GET /health" provides an API health check.
 - "POST /predict" accepts "user_id", "model" (baseline or markov), and "k".
-- The API validates the request and returns the user ID, selected model, ranked predictions, and latency.
+- The API validates the request and returns HTTP 400 for invalid request bodies.
+- The API returns the user ID, selected model, ranked predictions, and latency.
+- If a user has no check-in history, the application uses a popular-venue fallback.
 - The Streamlit UI collects the inputs, calls the API, and displays ranked venue IDs and latency.
+- The UI contains four tabs:
+  1. Predict
+  2. Accuracy
+  3. Compare Models
+  4. How It Works
 - The configured API URL is "http://localhost:8000".
 - The UI uses the API rather than independently fitting models.
 
@@ -121,7 +132,7 @@ The database helper reads "SUPABASE_URL" and "SUPABASE_KEY" from environment var
 
 Run the tests from the repository root:
 
-pytest
+"pytest"
 
 The test suite covers:
 
@@ -130,38 +141,48 @@ The test suite covers:
 - Markov prediction behavior and Baseline fallback for unseen history.
 - API health and request validation.
 
-The final integrated test suite is expected to contain 13 tests. The team lead will run "pytest" on the merged branch to verify that all 13 tests pass.
+Integrated pytest result: Awaiting the actual pytest output from the team leader. The final test count and pass/fail results will be updated using that output. No test results are claimed until they are verified.
 
-10. Run Instructions
+10. Installed Library Versions
+
+The installed library versions must be recorded from the actual project environment using:
+
+"pip freeze | grep -iE "pandas|numpy|scikit-learn|fastapi|uvicorn|streamlit|supabase|requests|pyyaml|pytest""
+
+Package versions: Awaiting the actual project environment output. Versions will be added after verification.
+
+11. Run Instructions
 
 Start the API:
 
-uvicorn src.api.main:app --port 8000
+"uvicorn src.api.main:app --port 8000"
 
 Start the Streamlit UI:
 
-streamlit run ui/app.py
+"streamlit run ui/app.py"
 
 Run tests:
 
-pytest
+"pytest"
 
-11. Key Notes
+12. Key Notes
 
 - Models are fitted using training data; evaluation follows chronological test events.
 - The Baseline model is the fallback for unseen or insufficient Markov states.
+- Users with no history receive popular-venue fallback recommendations.
 - The model prediction method is "predict_topk(history, k)".
 - The API loads and prepares data and fits the selected models during startup.
 - Each prediction request retrieves user history, generates top-k predictions, logs the event, and saves the prediction.
 - "data_path" must point to a CSV with the six required check-in columns.
+- Only the cleaned Foursquare NYC check-in dataset is used. Tokyo is not used.
 - The full cleaned Foursquare NYC dataset is kept outside the repository.
 - Do not commit ".env", Supabase credentials, or restricted full-dataset files.
-- The reported accuracy values are from the evaluation results supplied by Member 3.
+- The reported accuracy values are from "models/metrics.json", supplied by Member 3.
 
-12. References
+13. References
 
 - Project repository: https://github.com/adithya5693a/predicting_users_next_location
-- Dataset source: Foursquare NYC and Tokyo check-in dataset, Kaggle (as provided by the project team).
+- Dataset: Cleaned Foursquare NYC check-in dataset supplied by the project team.
 - FastAPI: https://fastapi.tiangolo.com/
 - Streamlit: https://docs.streamlit.io/
 - Pandas: https://pandas.pydata.org/docs/
