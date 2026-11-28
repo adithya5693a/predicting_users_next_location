@@ -50,9 +50,9 @@ def _get_client():
         return _client
     _load_env_file()
     url = os.environ.get("SUPABASE_URL")
-    key = os.environ.get("SUPABASE_KEY")
+    key = os.environ.get("SUPABASE_SECRET_KEY")
     if not url or not key:
-        logger.warning("SUPABASE_URL or SUPABASE_KEY is missing; skipping database write.")
+        logger.warning("SUPABASE_URL or SUPABASE_SECRET_KEY is missing; skipping database write.")
         return None
     try:
         from supabase import create_client
