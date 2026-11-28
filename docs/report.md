@@ -112,9 +112,9 @@ train_frac| 0.8| Chronological training fraction
 seed| 42| Random seed
 top_k| 5| Default recommendation count
 api_url| http://localhost:8000| API base URL
-data_path| Path to cleaned Foursquare NYC CSV outside the repository| Check-in file loaded by the API
+data_path| data/sample/checkins_sample.csv| Check-in file loaded by the API
 
-The "data_path" configuration key specifies the check-in CSV file used by the API. The full cleaned dataset is kept outside the GitHub repository and must not be committed.
+The "data_path" configuration key specifies the check-in CSV file used by the API. By default it points to the sample file in the repository. To use the full cleaned dataset, change data_path to its location. The full dataset is kept outside the GitHub repository and must not be committed.
 
 8. Database Design
 
