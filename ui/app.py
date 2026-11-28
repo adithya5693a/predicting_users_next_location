@@ -20,10 +20,13 @@ import requests
 import streamlit as st
 import yaml
 
+
 # Make "src" importable when Streamlit runs this file from the ui/ folder.
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
+    
+from src.db.supabase_client import log_event
 
 
 # False = call the real API (use this when you push).
@@ -143,43 +146,189 @@ def predictions_table(predictions: list) -> pd.DataFrame:
     return pd.DataFrame(
         {"rank": range(1, len(predictions) + 1), "venue_id": list(predictions)}
     )
+    
+
+def load_metrics() -> pd.DataFrame | None:
+    """Load model accuracy metrics from the JSON file."""
+    import json
+
+    metrics_path = _ROOT / "models" / "metrics.json"
+
+    if not metrics_path.exists():
+        return None
+
+    try:
+        with open(metrics_path, encoding="utf-8") as f:
+            metrics = json.load(f)
+
+        return pd.DataFrame([
+            {
+                "Model": "Baseline",
+                "Top-1 Accuracy": f"{metrics['baseline']['top1'] * 100:.2f}%",
+                "Top-5 Accuracy": f"{metrics['baseline']['top5'] * 100:.2f}%",
+            },
+            {
+                "Model": "Markov",
+                "Top-1 Accuracy": f"{metrics['markov']['top1'] * 100:.2f}%",
+                "Top-5 Accuracy": f"{metrics['markov']['top5'] * 100:.2f}%",
+            },
+        ])
+
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def main() -> None:
     """Draw the page."""
     st.set_page_config(page_title="Next location prediction")
     st.title("Predict the next venue")
-    st.write("Enter a user and choose a model to see the venues they are most likely to visit next.")
+    st.write(
+        "Enter a user and choose a model to see the venues "
+        "they are most likely to visit next."
+    )
 
-    # Log "ui_opened" once per browser session, not on every rerun.
-    
+    predict_tab, accuracy_tab, compare_tab, how_tab = st.tabs([
+        "Predict",
+        "Accuracy",
+        "Compare Models",
+        "How It Works"
+    ])
 
-    user_id = st.text_input("User ID")
-    model = st.selectbox("Model", MODELS)
-    k = st.number_input("Number of predictions (k)", min_value=1, max_value=10, value=5, step=1)
+    # Log UI opening once per browser session.
+    if "ui_opened_logged" not in st.session_state:
+        log_event("ui_opened", {"source": "streamlit"})
+        st.session_state["ui_opened_logged"] = True
 
-    if USE_FAKE_RESPONSE:
-        st.caption("Showing fake results because the API is not connected yet.")
+    # PREDICT TAB
+    with predict_tab:
+        user_id = st.text_input("User ID", key="predict_user")
+        model = st.selectbox("Model", MODELS, key="predict_model")
+        k = st.number_input(
+            "Number of predictions (k)",
+            min_value=1,
+            max_value=10,
+            value=5,
+            step=1,
+            key="predict_k"
+        )
 
-    if st.button("Predict"):
-        user_id = user_id.strip()
-        
+        if USE_FAKE_RESPONSE:
+            st.caption("Showing fake results because the API is not connected yet.")
 
-        error = validate_inputs(user_id, k)
-        if error:
-            st.error(error)
-            return
-        try:
-            result = call_predict_api(user_id, model, int(k))
-        except RuntimeError as exc:
-            st.error(str(exc))
-            return
+        if st.button("Predict"):
+            log_event("predict_clicked", {"source": "streamlit"})
 
-        st.success(f"Top {len(result['predictions'])} venues for user {result.get('user_id', user_id)} ({result.get('model', model)} model)")
-        st.dataframe(predictions_table(result["predictions"]), hide_index=True)
-        if "latency_ms" in result:
-            st.caption(f"Response time: {result['latency_ms']} ms")
+            user_id = user_id.strip()
+            error = validate_inputs(user_id, k)
+
+            if error:
+                st.error(error)
+            else:
+                try:
+                    result = call_predict_api(user_id, model, int(k))
+                    st.success(
+                        f"Top {len(result['predictions'])} venues for "
+                        f"user {result.get('user_id', user_id)} "
+                        f"({result.get('model', model)} model)"
+                    )
+                    st.dataframe(
+                        predictions_table(result["predictions"]),
+                        hide_index=True
+                    )
+
+                    if "latency_ms" in result:
+                        st.caption(f"Response time: {result['latency_ms']} ms")
+
+                except RuntimeError as exc:
+                    st.error(str(exc))
+
+
+    # ACCURACY TAB
+    with accuracy_tab:
+        st.subheader("Model Accuracy")
+
+        metrics = load_metrics()
+
+        if metrics is None:
+            st.info(
+                "The models/metrics.json file is missing or could not be read."
+            )
+        else:
+            st.dataframe(metrics, hide_index=True)
+
+
+    # COMPARE MODELS TAB
+    with compare_tab:
+        st.subheader("Compare Baseline and Markov")
+
+        compare_user = st.text_input("User ID", key="compare_user")
+        compare_k = st.number_input(
+            "Number of predictions (k)",
+            min_value=1,
+            max_value=10,
+            value=5,
+            step=1,
+            key="compare_k"
+        )
+
+        if st.button("Compare Models"):
+            log_event(
+                "predict_clicked",
+                {"source": "streamlit", "action": "compare_models"}
+            )
+
+            compare_user = compare_user.strip()
+            error = validate_inputs(compare_user, compare_k)
+
+            if error:
+                st.error(error)
+            else:
+                try:
+                    baseline_result = call_predict_api(
+                        compare_user, "baseline", int(compare_k)
+                    )
+                    markov_result = call_predict_api(
+                        compare_user, "markov", int(compare_k)
+                    )
+
+                    col1, col2 = st.columns(2)
+
+                    with col1:
+                        st.write("**Baseline Predictions**")
+                        st.dataframe(
+                            predictions_table(baseline_result["predictions"]),
+                            hide_index=True
+                        )
+
+                    with col2:
+                        st.write("**Markov Predictions**")
+                        st.dataframe(
+                            predictions_table(markov_result["predictions"]),
+                            hide_index=True
+                        )
+
+                except RuntimeError as exc:
+                    st.error(str(exc))
+
+    # HOW IT WORKS TAB
+    with how_tab:
+        st.subheader("How the Prediction Works")
+
+        st.markdown("""
+        **1. Baseline Model**
+
+        - Finds the venues most frequently visited by the user.
+        - If needed, it uses popular venues as recommendations.
+        - Returns the top-k venues.
+
+        **2. Markov Model**
+
+        - Studies transitions from one venue to the next.
+        - Uses previous venue visits to predict the next venue.
+        - Falls back to the baseline model when transition data is unavailable.
+        """)
 
 
 if __name__ == "__main__":
     main()
+    
